@@ -14,6 +14,12 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
+from nhx.intake.repository.clickhouse.evaluation_model_usage import (
+    ACCOUNTING_MODEL,
+    TRACE_MODEL_USAGE,
+    merge_model_usage,
+    model_usage,
+)
 from nhx.intake.repository.clickhouse.executor import ClickHouseExecutor, ClickHouseQuery
 from nhx.intake.repository.clickhouse.tables import ClickHouseTable
 from nhx.intake.repository.clickhouse.trace import current_spans_sql
@@ -24,6 +30,7 @@ from nhx.intake.repository.evaluation_session import (
     MetricSortTooLargeError,
 )
 from nhx.intake.spans.domain import IntakeResponseMode, SpanStatus
+from nhx.intake.spans.span_attribute_catalog import SpanAttributeField, spec_for_field
 from nhx.intake.spans.span_rollups import summed_metric_columns, usage_sql
 from nhx.intake.spans.storage import (
     float_or_none,
@@ -202,6 +209,7 @@ class ClickHouseEvaluationSessionRepository(EvaluationSessionRepository):
                 ),
                 parameters={
                     **base_parameters,
+                    "model_key": spec_for_field(SpanAttributeField.MODEL).bag_key,
                     **text_query_parameters(mode),
                     **_page_ref_parameters(page_refs),
                 },
@@ -469,9 +477,10 @@ def _hydrate_by_refs_sql(
                 usage.input_tokens AS input_tokens,
                 usage.output_tokens AS output_tokens,
                 usage.cached_tokens AS cached_tokens,
+                usage.model_usage AS model_usage,
                 usage.cost_usd AS cost_total_usd
             FROM (
-                {usage_by_session_sql("current_page_spans")}
+                {usage_by_session_sql("current_page_spans", include_models=True)}
             ) AS usage
         ),
         session_scores AS (
@@ -517,6 +526,7 @@ def _hydrate_by_refs_sql(
             metrics.input_tokens AS input_tokens,
             metrics.output_tokens AS output_tokens,
             metrics.cached_tokens AS cached_tokens,
+            metrics.model_usage AS model_usage,
             metrics.cost_total_usd AS cost_total_usd,
             scores.evaluator_scores AS evaluator_scores,
             scores.failed_evaluators AS failed_evaluators
@@ -546,18 +556,22 @@ _SESSION_USAGE_METRICS = ("input_tokens", "output_tokens", "cached_tokens", "cos
 SESSION_USAGE = usage_sql(_SESSION_USAGE_METRICS, scaled=False)
 
 
-def usage_by_session_sql(span_relation_sql: str) -> str:
+def usage_by_session_sql(span_relation_sql: str, *, include_models: bool = False) -> str:
     """Sum each trace's winning usage tier, then add those totals up per session.
 
     ``span_relation_sql`` is a FROM item of current span rows (a table, CTE, or subquery) exposing
     ``workspace``, ``session_id``, ``source_format``, ``trace_id``, ``kind``, ``external_parent_span_id``,
     ``attributes_bool``, ``attributes_number`` and ``is_deleted``. Shared by the session reads and
-    the evaluation-comparison repository.
+    the evaluation-comparison repository. Page hydration also reads attributes_string for per-model usage.
     """
+    span_model = f"{ACCOUNTING_MODEL} AS model_name," if include_models else ""
+    trace_models = f"{TRACE_MODEL_USAGE} AS trace_models," if include_models else ""
+    session_models = f"{merge_model_usage('trace_usage.trace_models')} AS model_usage," if include_models else ""
     return f"""
         SELECT
             trace_usage.workspace AS workspace,
             trace_usage.session_id AS session_id,
+            {session_models}
             {summed_metric_columns("trace_usage", _SESSION_USAGE_METRICS)}
         FROM (
             SELECT
@@ -565,6 +579,7 @@ def usage_by_session_sql(span_relation_sql: str) -> str:
                 session_id,
                 source_format,
                 trace_id,
+                {trace_models}
                 {SESSION_USAGE.trace_columns}
             FROM (
                 SELECT
@@ -572,6 +587,7 @@ def usage_by_session_sql(span_relation_sql: str) -> str:
                     spans.session_id AS session_id,
                     spans.source_format AS source_format,
                     spans.trace_id AS trace_id,
+                    {span_model}
                     {SESSION_USAGE.span_columns}
                 FROM {span_relation_sql} AS spans
                 WHERE spans.is_deleted = 0
@@ -598,6 +614,7 @@ def _row(record: dict[str, Any]) -> EvaluationSessionRow:
         output=str_or_none(record["output"]),
         input_tokens=int_or_none(record["input_tokens"]),
         output_tokens=int_or_none(record["output_tokens"]),
+        model_usage=model_usage(record.get("model_usage")),
         cached_tokens=int_or_none(record["cached_tokens"]),
         cost_total_usd=float_or_none(record["cost_total_usd"]),
         evaluator_scores=_score_map(record.get("evaluator_scores")),

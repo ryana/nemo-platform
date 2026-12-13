@@ -13,6 +13,7 @@ from dataclasses import asdict
 from datetime import datetime
 from typing import Annotated, Self
 
+from nemo_helix_plugin.intake.types import EvaluationModelUsage
 from nhx.common.entities.values import DatetimeFilter, Filter, NumberFilter, map_entity_field
 from nhx.intake.entities.experiments import (
     ColumnLayout,
@@ -333,6 +334,7 @@ class EvaluationResponse(BaseModel):
     )
 
     evaluator_names: list[str] = Field(default_factory=list)
+    model_usage: list[EvaluationModelUsage] = Field(default_factory=list)
     model_names: list[str] = Field(
         default_factory=list,
         description="Distinct model names observed across ingested sessions for this evaluation.",
@@ -659,6 +661,7 @@ class EvaluationSessionResponse(BaseModel):
         ),
     )
 
+    model_usage: list[EvaluationModelUsage] = Field(default_factory=list)
     input_tokens: int | None = Field(default=None, description="Session input tokens, counting each model call once.")
     output_tokens: int | None = Field(default=None, description="Session output tokens, counting each model call once.")
     cached_tokens: int | None = Field(default=None, description="Session cached tokens, counting each model call once.")
@@ -697,6 +700,7 @@ class EvaluationSessionResponse(BaseModel):
             status=row.status,
             input=text_for_mode(row.input, mode=mode),
             output=text_for_mode(row.output, mode=mode),
+            model_usage=row.model_usage,
             input_tokens=row.input_tokens,
             output_tokens=row.output_tokens,
             cached_tokens=row.cached_tokens,

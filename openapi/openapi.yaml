@@ -15505,6 +15505,29 @@ components:
           type: object
       title: EvaluationFilter
       type: object
+    EvaluationModelUsage:
+      properties:
+        model:
+          title: Model
+          type: string
+        calls:
+          type: integer
+          title: Calls
+        input_tokens:
+          title: Input Tokens
+          type: integer
+        output_tokens:
+          title: Output Tokens
+          type: integer
+        cached_tokens:
+          title: Cached Tokens
+          type: integer
+      type: object
+      required:
+      - calls
+      title: EvaluationModelUsage
+      description: Recorded gateway calls across all attempts. Token counts are null
+        when any call omitted that count.
     EvaluationPatchRequest:
       properties:
         experiment_ids:
@@ -15697,6 +15720,11 @@ components:
             type: string
           type: array
           title: Evaluator Names
+        model_usage:
+          items:
+            $ref: '#/components/schemas/EvaluationModelUsage'
+          type: array
+          title: Model Usage
         model_names:
           items:
             type: string
@@ -15866,6 +15894,11 @@ components:
           description: Root-span output text. Omitted in summary mode and truncated
             to 300 characters in preview mode.
           type: string
+        model_usage:
+          items:
+            $ref: '#/components/schemas/EvaluationModelUsage'
+          type: array
+          title: Model Usage
         input_tokens:
           title: Input Tokens
           description: Session input tokens, counting each model call once.

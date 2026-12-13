@@ -18,6 +18,7 @@ import { usePageCommands } from '@studio/components/CommandPalette/pageCommands'
 import { EvaluationSessionsDataView } from '@studio/components/dataViews/EvaluationSessionsDataView';
 import { listEvaluationSessionsWithModeFallback } from '@studio/components/dataViews/EvaluationSessionsDataView/listEvaluationSessionsWithModeFallback';
 import { ExperimentLinks } from '@studio/components/evaluation/ExperimentLinks';
+import { ModelUsageTable } from '@studio/components/evaluation/ModelUsageTable';
 import { Loading } from '@studio/components/Layouts/Loading';
 import { OriginatingInsightLink } from '@studio/components/OriginatingInsightLink';
 import { OPTIMIZER_ENABLED } from '@studio/constants/environment';
@@ -154,6 +155,7 @@ export const EvaluationDetailRoute: FC = () => {
           </Flex>
         )}
         <EvaluationDetailMetrics evaluationName={evaluationName} />
+        <ModelUsageTable usage={evaluation?.model_usage} allAttempts />
         {showInsightCard ? (
           <Card className="!h-fit">
             <Stack className="gap-density-md">

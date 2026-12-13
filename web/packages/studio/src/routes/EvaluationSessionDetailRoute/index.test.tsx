@@ -1,8 +1,10 @@
 // SPDX-FileCopyrightText: Copyright (c) 2025-2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import { getListEvaluationSessionsQueryKey } from '@nemo/sdk/generated/platform/experiments';
 import { getListTracesQueryKey } from '@nemo/sdk/generated/platform/traces';
 import { usePageCommands } from '@studio/components/CommandPalette/pageCommands';
+import { mockEvaluationSessionsPage } from '@studio/mocks/intake/experiments';
 import { mockTracesPage } from '@studio/mocks/intake/telemetry';
 import { mockApiUrl } from '@studio/mocks/mockApiUrl';
 import { server } from '@studio/mocks/node';
@@ -61,6 +63,34 @@ describe('EvaluationSessionDetailRoute', () => {
     expect(await screen.findByText('Test case: case-0042')).toBeInTheDocument();
     expect(screen.queryByText('2 traces')).not.toBeInTheDocument();
     await waitFor(() => expect(traceModes).toEqual(['summary']));
+  });
+
+  it('shows only the selected trial’s model usage', async () => {
+    server.use(
+      http.get(mockApiUrl(getListEvaluationSessionsQueryKey, 'default', 'my-experiment'), () => {
+        const page = mockEvaluationSessionsPage('my-experiment', 'case-0042');
+        return HttpResponse.json({
+          ...page,
+          data: page.data?.map((run) => ({
+            ...run,
+            model_usage: [
+              {
+                model: run.session_id === 'session-agent-run-001' ? 'planner' : 'sibling',
+                calls: 1,
+                input_tokens: 8,
+                output_tokens: 2,
+              },
+            ],
+          })),
+        });
+      })
+    );
+
+    renderSessionDetail();
+
+    expect(await screen.findByText('1 recorded gateway call · 10 tokens')).toBeInTheDocument();
+    expect(screen.getByRole('rowheader', { name: 'planner' })).toBeInTheDocument();
+    expect(screen.queryByText('sibling')).not.toBeInTheDocument();
   });
 
   it('retains evaluation context while rendering a selected trace', async () => {
