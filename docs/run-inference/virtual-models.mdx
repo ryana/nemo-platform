@@ -440,6 +440,17 @@ cost, still counts from it. The evaluation marks the trace only when every model
 virtual model that records trials. If one isn't, the session counts both the agent's trace and the
 gateway's spans.
 
+For a harness that calls several models, configure trial recording on **each** virtual model and
+use the trial credential for every call. In Studio, open the evaluation or an individual test case
+to see **Model usage**. The table groups recorded gateway calls by the response model, falling back
+to the requested model. Cached tokens are part of the input count. A dash means at least one call
+didn't report that count. For streaming requests, make sure the provider returns usage in the stream.
+
+The evaluation table sums recorded calls across all attempts. The **Tokens** benchmark metric
+averages attempts within each test case and can also use the agent's reported totals. If only some
+models record trials, the table covers only those calls. With no recorded gateway calls the table
+is hidden.
+
 Add it to `request_middleware`, so a call's span starts when the call arrives, and to
 `response_middleware`, where each call is recorded. Its only setting, `routes_to`, is for a virtual
 model served by a router; see [Route Through a Router That Calls Back](#route-through-a-router-that-calls-back).

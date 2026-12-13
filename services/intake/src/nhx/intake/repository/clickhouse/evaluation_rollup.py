@@ -16,6 +16,12 @@ from nhx.intake.repository.clickhouse.evaluation_lifetime import (
     joined_lifetime_sql,
     require_created_after_entries,
 )
+from nhx.intake.repository.clickhouse.evaluation_model_usage import (
+    ACCOUNTING_MODEL,
+    TRACE_MODEL_USAGE,
+    merge_model_usage,
+    model_usage,
+)
 from nhx.intake.repository.clickhouse.executor import ClickHouseExecutor, ClickHouseQuery
 from nhx.intake.repository.clickhouse.tables import ClickHouseTable
 from nhx.intake.repository.evaluation_rollup import (
@@ -103,6 +109,7 @@ class ClickHouseEvaluationRollupRepository(EvaluationRollupRepository):
                     "cost_key": spec_for_field(SpanAttributeField.COST_TOTAL_USD).bag_key,
                     "input_tokens_key": spec_for_field(SpanAttributeField.INPUT_TOKENS).bag_key,
                     "output_tokens_key": spec_for_field(SpanAttributeField.OUTPUT_TOKENS).bag_key,
+                    "cached_tokens_key": spec_for_field(SpanAttributeField.CACHED_TOKENS).bag_key,
                     "model_key": spec_for_field(SpanAttributeField.MODEL).bag_key,
                     "agent_name_key": spec_for_field(SpanAttributeField.AGENT_NAME).bag_key,
                     "agent_version_key": spec_for_field(SpanAttributeField.AGENT_VERSION).bag_key,
@@ -110,6 +117,7 @@ class ClickHouseEvaluationRollupRepository(EvaluationRollupRepository):
             )
         ):
             rollup = rollups[row["evaluation_name"]]
+            rollup.model_usage = model_usage(row.get("model_usage"))
             rollup.model_names = _string_list(row["model_names"])
             rollup.agent_names = _string_list(row["agent_names"])
             rollup.agent_versions = _string_list(row["agent_versions"])
@@ -379,7 +387,9 @@ def _current_session_span_metrics_sql(spans_table: str, joined_after_sql: str = 
                 argMax(has(mapKeys(attributes_number), %(input_tokens_key)s), (event_ts, is_deleted)) AS input_tokens_present,
                 argMax(attributes_number[%(output_tokens_key)s], (event_ts, is_deleted)) AS output_tokens_value,
                 argMax(has(mapKeys(attributes_number), %(output_tokens_key)s), (event_ts, is_deleted)) AS output_tokens_present,
-                argMax(attributes_string[%(model_key)s], (event_ts, is_deleted)) AS model_name,
+                argMax(attributes_number[%(cached_tokens_key)s], (event_ts, is_deleted)) AS cached_tokens_value,
+                argMax(has(mapKeys(attributes_number), %(cached_tokens_key)s), (event_ts, is_deleted)) AS cached_tokens_present,
+                argMax({ACCOUNTING_MODEL}, (event_ts, is_deleted)) AS model_name,
                 argMax(attributes_string[%(agent_name_key)s], (event_ts, is_deleted)) AS agent_name,
                 argMax(attributes_string[%(agent_version_key)s], (event_ts, is_deleted)) AS agent_version,
                 argMax(is_deleted, (event_ts, is_deleted)) AS del_flag
@@ -425,6 +435,8 @@ def _metric_rollups_sql(
                 input_tokens_value,
                 output_tokens_present AS reports_output_tokens,
                 output_tokens_value,
+                cached_tokens_present AS reports_cached_tokens,
+                cached_tokens_value,
                 cost_present AS reports_cost_usd,
                 cost_value AS cost_usd_value
             FROM current_session_spans
@@ -435,6 +447,7 @@ def _metric_rollups_sql(
                 workspace,
                 dedup_session_id,
                 {_ROLLUP_USAGE.trace_columns},
+                {TRACE_MODEL_USAGE} AS trace_models,
                 groupUniqArrayIf(model_name, model_name != '') AS model_names,
                 groupUniqArrayIf(agent_name, agent_name != '') AS agent_names,
                 groupUniqArrayIf(agent_version, agent_version != '') AS agent_versions
@@ -453,7 +466,10 @@ def _metric_rollups_sql(
                     coalesce({session_total("spans", "input_tokens")}, 0)
                         + coalesce({session_total("spans", "output_tokens")}, 0)
                 ) AS tokens,
-                arrayDistinct(arrayFlatten(groupArray(spans.model_names))) AS model_names,
+                {merge_model_usage("spans.trace_models")} AS session_models,
+                if(notEmpty(arrayFilter(name -> name != '', session_models.1)),
+                    arrayFilter(name -> name != '', session_models.1),
+                    arrayDistinct(arrayFlatten(groupArray(spans.model_names)))) AS model_names,
                 arrayDistinct(arrayFlatten(groupArray(spans.agent_names))) AS agent_names,
                 arrayDistinct(arrayFlatten(groupArray(spans.agent_versions))) AS agent_versions
             FROM scoped_sessions AS sessions
@@ -470,6 +486,7 @@ def _metric_rollups_sql(
                 if(countIf(isNotNull(cost_usd)) = 0, NULL, avgIf(cost_usd, isNotNull(cost_usd))) AS cost_usd,
                 if(countIf(isNotNull(latency_ms)) = 0, NULL, avgIf(latency_ms, isNotNull(latency_ms))) AS latency_ms,
                 if(countIf(isNotNull(tokens)) = 0, NULL, avgIf(tokens, isNotNull(tokens))) AS tokens,
+                {merge_model_usage("session_models")} AS case_models,
                 arrayDistinct(arrayFlatten(groupArray(model_names))) AS model_names,
                 arrayDistinct(arrayFlatten(groupArray(agent_names))) AS agent_names,
                 arrayDistinct(arrayFlatten(groupArray(agent_versions))) AS agent_versions
@@ -478,6 +495,7 @@ def _metric_rollups_sql(
         )
         SELECT
             evaluation_name,
+            {merge_model_usage("case_models")} AS model_usage,
             arraySort(arrayDistinct(arrayFlatten(groupArray(model_names)))) AS model_names,
             arraySort(arrayDistinct(arrayFlatten(groupArray(agent_names)))) AS agent_names,
             arraySort(arrayDistinct(arrayFlatten(groupArray(agent_versions)))) AS agent_versions,

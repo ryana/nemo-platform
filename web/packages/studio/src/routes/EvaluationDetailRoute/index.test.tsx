@@ -217,6 +217,31 @@ describe('EvaluationDetailRoute experiments', () => {
     });
   };
 
+  it('sums gateway calls across attempts and counts cached tokens only once', async () => {
+    await renderWith({
+      model_usage: [
+        { model: 'planner', calls: 2, input_tokens: 100, cached_tokens: 50, output_tokens: 25 },
+        { model: 'writer', calls: 1, input_tokens: 30, output_tokens: 0 },
+      ],
+    });
+
+    expect(
+      await screen.findByText('3 recorded gateway calls across all attempts · 155 tokens')
+    ).toBeInTheDocument();
+    expect(screen.getByRole('rowheader', { name: 'planner' })).toBeInTheDocument();
+    expect(screen.getByRole('rowheader', { name: 'writer' })).toBeInTheDocument();
+    expect(screen.getByRole('cell', { name: '125' })).toBeInTheDocument();
+  });
+
+  it('keeps an incomplete count distinct from zero', async () => {
+    await renderWith({ model_usage: [{ calls: 1, input_tokens: 0 }] });
+
+    expect(await screen.findByText(/Incomplete token counts/)).toBeInTheDocument();
+    expect(screen.getByRole('rowheader', { name: 'Unattributed' })).toBeInTheDocument();
+    expect(screen.getByRole('cell', { name: '0' })).toBeInTheDocument();
+    expect(screen.getAllByRole('cell', { name: '—' })).toHaveLength(2);
+  });
+
   it('links each experiment the evaluation belongs to', async () => {
     await renderWith({
       experiment_ids: ['group-id', 'other-id'],
@@ -235,6 +260,7 @@ describe('EvaluationDetailRoute experiments', () => {
     await renderWith({ experiment_ids: ['group-id'], experiments: [] });
 
     expect(await screen.findByText('Evaluation description')).toBeInTheDocument();
+    expect(screen.queryByRole('table', { name: 'Model usage' })).not.toBeInTheDocument();
     expect(screen.queryByText('Experiment')).not.toBeInTheDocument();
     expect(screen.queryByText('Experiments')).not.toBeInTheDocument();
   });

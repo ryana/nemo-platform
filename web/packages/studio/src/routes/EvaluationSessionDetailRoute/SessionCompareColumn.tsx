@@ -12,6 +12,7 @@ import type {
 } from '@nemo/sdk/generated/platform/schema';
 import { AnnotationSortField } from '@nemo/sdk/generated/platform/schema/AnnotationSortField';
 import { Button, Flex, Spinner, Stack, Text } from '@nvidia/foundations-react-core';
+import { ModelUsageTable } from '@studio/components/evaluation/ModelUsageTable';
 import { SpanListView } from '@studio/components/IntakeDetail/TraceSpanListView';
 import type { NoteRequest } from '@studio/components/IntakeDetail/traceSpanShared';
 import { useSessionTrajectories } from '@studio/components/IntakeDetail/useSessionTrajectories';
@@ -187,6 +188,7 @@ export const SessionCompareColumn: FC<SessionCompareColumnProps> = ({
           ))}
         </Flex>
       </div>
+      <ModelUsageTable usage={run?.model_usage} />
     </Stack>
   );
 

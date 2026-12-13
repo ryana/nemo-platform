@@ -7,6 +7,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from datetime import datetime
 
+from nemo_helix_plugin.intake.types import EvaluationModelUsage
 from nhx.intake.spans.domain import IntakeResponseMode, SpanStatus
 
 
@@ -41,6 +42,7 @@ class EvaluationSessionRow:
     cost_total_usd: float | None
     evaluator_scores: dict[str, float] = field(default_factory=dict)
     failed_evaluators: list[str] = field(default_factory=list)
+    model_usage: list[EvaluationModelUsage] = field(default_factory=list)
 
 
 @dataclass(frozen=True)

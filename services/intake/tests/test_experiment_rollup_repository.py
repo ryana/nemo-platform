@@ -52,6 +52,7 @@ async def test_evaluation_rollups_anchor_on_root_session_membership():
                 {
                     "evaluation_name": "exp-a",
                     "model_names": ["model-b", "model-a"],
+                    "model_usage": (["model-a", ""], [2, 1], [50, 0], [1, 0], [0, 0], [2, 1], [1, 0], [0, 0]),
                     "agent_names": ["agent-a"],
                     "agent_versions": ["1.0.0", "1.0.1"],
                     "cost_sum": 0.65,
@@ -93,6 +94,14 @@ async def test_evaluation_rollups_anchor_on_root_session_membership():
     assert rollup.evaluator_names == ["reward"]
     assert rollup.evaluator_scores["reward"].failed_count == 1
     assert rollup.model_names == ["model-a", "model-b"]
+    model, unknown = rollup.model_usage
+    assert model.model == "model-a"
+    assert model.calls == 2
+    assert model.input_tokens == 50
+    assert model.output_tokens is None  # Only one of the two calls reported output usage.
+    assert unknown.model is None
+    assert unknown.input_tokens == 0
+    assert unknown.cached_tokens is None
     assert rollup.agent_names == ["agent-a"]
     assert rollup.agent_versions == ["1.0.0", "1.0.1"]
     assert rollup.evaluator_scores["reward"].sum == 3.0

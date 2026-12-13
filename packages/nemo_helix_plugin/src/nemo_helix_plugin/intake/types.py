@@ -221,6 +221,16 @@ class ExperimentReference(BaseModel):
     name: str
 
 
+class EvaluationModelUsage(BaseModel):
+    """Recorded gateway calls across all attempts. Token counts are null when any call omitted that count."""
+
+    model: str | None = None
+    calls: int
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+    cached_tokens: int | None = None
+
+
 class EvaluationResponse(BaseModel):
     """Evaluation as served by the Intake API."""
 
@@ -243,6 +253,7 @@ class EvaluationResponse(BaseModel):
     pinned_at: datetime | None = None
     evaluator_names: list[str] = Field(default_factory=list)
     model_names: list[str] = Field(default_factory=list)
+    model_usage: list[EvaluationModelUsage] = Field(default_factory=list)
     agent_names: list[str] = Field(default_factory=list)
     agent_versions: list[str] = Field(default_factory=list)
     aggregate_scores: dict[str, EvaluatorAggregate] | None = None

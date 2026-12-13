@@ -902,6 +902,46 @@ def test_a_marked_trace_with_its_own_gateway_calls_still_counts_them(client: Tes
     assert _session(client, session_id)["input_tokens"] == 300
 
 
+def test_evaluation_model_usage_counts_gateway_calls_across_attempts(client: TestClient, make_otlp_request) -> None:
+    evaluation_name = "gateway-model-usage"
+    _create_evaluation(client, evaluation_name)
+    for attempt in range(2):
+        session_id = f"multi-model-{attempt}"
+        trial, agent = _gateway_and_agent_traces(session_id, marked=True, evaluation_name=evaluation_name)
+        trial[1]["attributes"].update(
+            {
+                "gen_ai.request.model": "default/planner",
+                "gen_ai.response.model": "planner-v2",
+                "gen_ai.usage.cached_tokens": 25,
+            }
+        )
+        trial[2]["attributes"]["gen_ai.request.model"] = "writer"
+        agent[1]["attributes"]["gen_ai.request.model"] = "default/planner"
+        _ingest(client, make_otlp_request, session_id=session_id, trace_id=_trace_id(50 + 2 * attempt), spans=trial)
+        _ingest(client, make_otlp_request, session_id=session_id, trace_id=_trace_id(51 + 2 * attempt), spans=agent)
+
+    listed = client.get(f"{EVALUATIONS}/{evaluation_name}/sessions")
+    assert listed.status_code == 200, listed.text
+    assert len(listed.json()["data"]) == 2
+    for row in listed.json()["data"]:
+        planner, writer = row["model_usage"]
+        assert planner == dict(model="planner-v2", calls=1, input_tokens=100, output_tokens=10, cached_tokens=25)
+        assert writer["model"] == "writer"
+        assert writer["calls"] == 1
+        assert writer["input_tokens"] == 200
+        assert writer.get("cached_tokens") is None
+
+    evaluation = client.get(f"{EVALUATIONS}/{evaluation_name}")
+    assert evaluation.status_code == 200, evaluation.text
+    body = evaluation.json()
+    assert body["model_names"] == ["planner-v2", "writer"]
+    assert body["tokens"]["sum"] == 330  # Benchmark metric still averages attempts for the same case.
+    planner, writer = body["model_usage"]
+    assert planner == dict(model="planner-v2", calls=2, input_tokens=200, output_tokens=20, cached_tokens=50)
+    assert writer["calls"] == 2
+    assert writer["output_tokens"] == 40
+
+
 def test_evaluation_cost_counts_the_gateways_cost_over_a_marked_trajectorys(
     client: TestClient, make_otlp_request
 ) -> None:

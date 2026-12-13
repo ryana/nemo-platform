@@ -1661,6 +1661,7 @@ def _evaluation_not_found_http_error(exc: EvaluationNotFoundError) -> HTTPExcept
 def _apply_rollup(response: EvaluationResponse, rollup: EvaluationRollup) -> None:
     response.evaluator_names = rollup.evaluator_names
     response.model_names = rollup.model_names
+    response.model_usage = rollup.model_usage
     response.agent_names = rollup.agent_names
     response.agent_versions = rollup.agent_versions
     response.aggregate_scores = {name: _aggregate(score) for name, score in rollup.evaluator_scores.items()} or None

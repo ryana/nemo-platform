@@ -7,6 +7,8 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from datetime import datetime
 
+from nemo_helix_plugin.intake.types import EvaluationModelUsage
+
 
 @dataclass(frozen=True)
 class ScoreRollup:
@@ -32,6 +34,7 @@ class EvaluationRollup:
     cost_usd: ScoreRollup | None = None
     latency_ms: ScoreRollup | None = None
     tokens: ScoreRollup | None = None
+    model_usage: list[EvaluationModelUsage] = field(default_factory=list)
 
     @property
     def evaluator_names(self) -> list[str]:
